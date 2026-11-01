@@ -6,7 +6,7 @@ license: Apache-2.0
 metadata:
   trigger: /xiaohongshu
   compatibility: Codex, Claude Code; macOS/Linux, Python 3.10+
-  version: "3.4.0"
+  version: "3.5.0"
 ---
 
 # 小红书统一入口
@@ -35,6 +35,7 @@ metadata:
 | 改缺省账号 | `python3 "$SKILL_DIR/scripts/xhs.py" profiles --set-default 标签` |
 | 搜索帖子 | `python3 "$SKILL_DIR/scripts/xhs.py" search "关键词"`；可用 `--page`、`--sort general/popular/latest`、`--type all/video/image` |
 | 读取并保存帖子正文 | `python3 "$SKILL_DIR/scripts/xhs.py" fetch "帖子链接或ID"`；一次传多个链接或 ID 即批量下载，逐篇处理 |
+| 看作者粉丝数 | `python3 "$SKILL_DIR/scripts/xhs.py" user "用户ID或主页链接"`；ID 取 fetch 返回的 `note.author.id`。每次一个请求，只在要算赞粉比等指标时调用，同一作者不重复查 |
 | 列出我的收藏夹 | `python3 "$SKILL_DIR/scripts/xhs.py" albums`；读专用浏览器里的个人主页收藏夹标签页（浏览器没开会自动后台启动），结果缓存供下次按名字取用 |
 | 找我收藏过的帖子 | `python3 "$SKILL_DIR/scripts/xhs.py" collected`；`--album 收藏夹名` 只看一个收藏夹，`--keyword 词` 按标题预筛（可重复），`--limit`、`--pages` 控制取多少（收藏列表每页约 10 篇，收藏夹每页约 30 篇） |
 | 下载单篇图文/视频 | 在 fetch 后加 `--media` |
@@ -70,6 +71,14 @@ metadata:
 3. 视频正文只有标签时，不能假装已经理解视频。重要视频用 `--transcribe`；图文信息主要在图片时，阅读已下载图片，说明图片文字尚未进入自动索引。
 4. 将答案连接到实际读过的正文、口播或图片，并附帖子链接或本地 note.md。区分作者经验、评论、模型推断与转录错误；不把点赞量当真实性证明。
 5. 缺少材料或作者说法冲突时明确指出；不用已有常识填充成“小红书搜索结论”。
+
+## 互动数与粉丝数
+
+- search 每条和 fetch 的 `note` 都带 `interact_info`：`liked_count`、`collected_count`、`comment_count`，原样保留平台的显示字符串（如 `"1.2万"`、`"10万+"`）。
+- 同时带 `interact_counts`：`likes`、`collects`、`comments`，是换算后的整数（万、亿按倍数换算，`+` 去掉，所以是下限）。平台没给或不是数字时为 `null`，表示未知，不当成 0。
+- fetch 的 `note.author` 是 `{"id", "nickname"}`；search 每条的 `author` 仍是昵称字符串，未改形状。
+- `user` 返回 `{"id", "nickname", "fans", "follows", "liked_and_collected", "interactions"}`：前三个计数为整数或 `null`，`interactions` 是对应的原样字符串。平台的这个接口不返回笔记数。
+- 互动数是请求那一刻的快照。fetch 复用本地已存的帖子时不重新请求，数字停在首次 fetch 时；更早存下的帖子没有这些字段。
 
 ## 数据与账号
 

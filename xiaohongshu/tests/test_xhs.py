@@ -211,6 +211,79 @@ assert all(k in headers for k in ['x-s','x-t','x-s-common'])
         self.assertEqual(json.loads(result.stdout)['data']['items'][0]['body'], '完整的中文游戏正文')
         self.assertEqual((self.root / 'profiles/default/credentials.json').stat().st_mode & 0o777, 0o600)
 
+    def test_search_and_fetch_carry_interactions_and_author(self):
+        cookies = self.root / 'import.json'
+        cookies.write_text(json.dumps({'a1': 'fixture', 'web_session': 'private-fixture'}))
+        counts = {'liked': False, 'liked_count': '1.2万', 'collected_count': '873', 'comment_count': '56'}
+        author = {'user_id': 'b' * 24, 'nickname': '作者', 'xsec_token': 'private-user-token'}
+        def response(url, payload=None, headers=None):
+            if '/user/me' in url:
+                data = {'user_id': 'account-one', 'nickname': 'fixture', 'guest': False}
+            elif '/search/notes' in url:
+                data = {'items': [{'id': NID, 'xsec_token': 'private-token', 'note_card': {'display_title': '案例', 'type': 'normal', 'user': author, 'interact_info': counts}},
+                                  {'id': 'c' * 24, 'xsec_token': 't', 'note_card': {'display_title': '没给数字', 'type': 'video', 'user': author}}]}
+            elif '/v1/feed' in url:
+                data = {'items': [{'note_card': {'note_id': NID, 'title': '案例', 'desc': '正文', 'type': 'normal', 'image_list': [], 'user': author, 'interact_info': {**counts, 'liked_count': '10万+'}}}]}
+            else:
+                data = {}
+            return {'success': True, 'data': data}
+        base = ['--data-dir', str(self.root)]
+        with patch.object(xhs, 'json_request', side_effect=response), patch.object(xhs.time, 'sleep'):
+            xhs.execute(xhs.parser().parse_args([*base, 'login', '--session-file', str(cookies)]))
+            found = xhs.execute(xhs.parser().parse_args([*base, 'search', '游戏']))['items']
+            note = xhs.execute(xhs.parser().parse_args([*base, 'fetch', NID]))['notes'][0]['note']
+        self.assertEqual(found[0]['author'], '作者', 'the existing author string must not change shape')
+        self.assertEqual(found[0]['interact_info'], {'liked_count': '1.2万', 'collected_count': '873', 'comment_count': '56'})
+        self.assertEqual(found[0]['interact_counts'], {'likes': 12000, 'collects': 873, 'comments': 56})
+        self.assertEqual(found[1]['interact_counts'], {'likes': None, 'collects': None, 'comments': None}, 'missing counts are unknown, not zero')
+        self.assertEqual(note['author'], {'id': 'b' * 24, 'nickname': '作者'})
+        self.assertEqual(note['interact_counts'], {'likes': 100000, 'collects': 873, 'comments': 56})
+        self.assertNotIn('private-user-token', json.dumps([found, note]))
+
+    def test_user_reads_follower_counts_with_the_data_signature(self):
+        api = xhs.API({'a1': 'fixture'})
+        sent = []
+        def response(url, payload=None, headers=None):
+            sent.append((url, payload, headers))
+            return {'success': True, 'data': {'basic_info': {'nickname': '作者'}, 'interactions': [
+                {'type': 'follows', 'name': '关注', 'count': '12'}, {'type': 'fans', 'name': '粉丝', 'count': '3.4万'}, {'type': 'interaction', 'name': '获赞与收藏', 'count': '56万'}]}}
+        with patch.object(xhs, 'json_request', side_effect=response), patch.object(xhs.time, 'sleep'):
+            profile = api.user('b' * 24)
+        self.assertEqual(profile, {'id': 'b' * 24, 'nickname': '作者', 'fans': 34000, 'follows': 12, 'liked_and_collected': 560000,
+                                   'interactions': {'fans': '3.4万', 'follows': '12', 'liked_and_collected': '56万'}})
+        url, payload, headers = sent[0]
+        self.assertIn('/api/sns/web/v1/user/otherinfo?target_user_id=' + 'b' * 24, url)
+        self.assertIsNone(payload)
+        self.assertTrue(headers['x-s'].startswith('XYW_'), 'otherinfo answers the XYS_ signature with HTTP 406')
+        with patch.object(xhs, 'json_request', return_value={'success': True, 'data': {'basic_info': {'nickname': '作者'}}}), patch.object(xhs.time, 'sleep'):
+            with self.assertRaises(Failure) as exc:
+                api.user('b' * 24)
+        self.assertEqual(exc.exception.code, 'INCOMPLETE_RESPONSE')
+        with patch.object(xhs, 'json_request', return_value={'success': False, 'code': 300012}), patch.object(xhs.time, 'sleep'):
+            with self.assertRaises(Failure) as exc:
+                api.user('b' * 24)
+        self.assertEqual(exc.exception.code, 'RISK_CONTROL')
+
+    def test_user_command_accepts_a_profile_link_and_refuses_anything_else_before_a_request(self):
+        cookies = self.root / 'import.json'
+        cookies.write_text(json.dumps({'a1': 'fixture', 'web_session': 'private-fixture'}))
+        paths = []
+        def response(url, payload=None, headers=None):
+            paths.append(url.split('?')[0].rsplit('/', 1)[1])
+            if '/user/me' in url:
+                return {'success': True, 'data': {'user_id': 'account-one', 'nickname': 'fixture', 'guest': False}}
+            return {'success': True, 'data': {'basic_info': {'nickname': '作者'}, 'interactions': [{'type': 'fans', 'count': '7'}]}}
+        base = ['--data-dir', str(self.root)]
+        with patch.object(xhs, 'json_request', side_effect=response), patch.object(xhs.time, 'sleep'):
+            xhs.execute(xhs.parser().parse_args([*base, 'login', '--session-file', str(cookies)]))
+            profile = xhs.execute(xhs.parser().parse_args([*base, 'user', f'https://www.xiaohongshu.com/user/profile/{"b" * 24}?xsec_token=x']))
+            self.assertEqual((profile['fans'], profile['follows']), (7, None))
+            paths.clear()
+            with self.assertRaises(Failure) as exc:
+                xhs.execute(xhs.parser().parse_args([*base, 'user', 'not-a-user']))
+        self.assertEqual(exc.exception.code, 'INVALID_INPUT')
+        self.assertNotIn('otherinfo', paths)
+
     def test_share_redirect_rejects_foreign_destination_before_request(self):
         class Opener:
             def open(self, *args, **kwargs):

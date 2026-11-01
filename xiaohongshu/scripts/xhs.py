@@ -39,11 +39,14 @@ class API:
         self.signer, self.sign_session = Xhshow(config), SessionManager(config)
         self.cookies, self.last = cookies, 0
 
-    def request(self, path, payload=None, params=None):
-        """GET when payload is None (query goes in params, signed and encoded by the bundled signer); POST otherwise."""
+    def request(self, path, payload=None, params=None, sign='xys'):
+        """GET when payload is None (query goes in params, signed and encoded by the bundled signer); POST otherwise.
+
+        sign='xyw' is for GET data endpoints such as user/otherinfo, which answer the default XYS_ signature with HTTP 406.
+        """
         time.sleep(max(0, 5 - (time.monotonic() - self.last)))
         if payload is None:
-            signed = self.signer.sign_headers_get(path, self.cookies, params=params, session=self.sign_session)
+            signed = self.signer.sign_headers_get(path, self.cookies, params=params, session=self.sign_session, sign_format=sign)
             path = self.signer.build_url(path, params)
         else:
             signed = self.signer.sign_headers_post(path, self.cookies, payload=payload, session=self.sign_session)
@@ -105,7 +108,8 @@ class API:
             nid = item.get('id', '')
             if card and re.fullmatch('[0-9a-f]{24}', nid):
                 items.append({'id': nid, 'title': card.get('display_title') or card.get('title', ''), 'type': card.get('type'),
-                              'author': card.get('user', {}).get('nickname', ''), 'url': f'https://www.xiaohongshu.com/explore/{nid}', 'xsec_token': item.get('xsec_token', '')})
+                              'author': card.get('user', {}).get('nickname', ''), 'url': f'https://www.xiaohongshu.com/explore/{nid}', 'xsec_token': item.get('xsec_token', ''),
+                              **interactions(card)})
         return items, bool(data.get('has_more'))
 
     def collected(self, uid, cursor):
@@ -141,8 +145,39 @@ class API:
         card = next((i.get('note_card') for i in items if i.get('note_card')), None)
         if not card or (card.get('note_id') and card['note_id'] != nid):
             raise Failure('INCOMPLETE_RESPONSE', 'Expected note detail not returned')
+        user = card.get('user') or {}
         return {'id': nid, 'title': card.get('title', ''), 'body': card.get('desc', ''), 'type': card.get('type', 'normal'),
-                'url': f'https://www.xiaohongshu.com/explore/{nid}', 'images': [i.get('url_default') or i.get('url_pre') or i.get('url', '') for i in card.get('image_list', [])], 'transcript': ''}
+                'url': f'https://www.xiaohongshu.com/explore/{nid}', 'images': [i.get('url_default') or i.get('url_pre') or i.get('url', '') for i in card.get('image_list', [])], 'transcript': '',
+                'author': {'id': user.get('user_id', ''), 'nickname': user.get('nickname') or user.get('nick_name', '')}, **interactions(card)}
+
+    def user(self, uid):
+        """Public profile counters of one author; the feed and search cards carry no follower count."""
+        data = self.request('/api/sns/web/v1/user/otherinfo', None, {'target_user_id': uid}, sign='xyw')
+        basic = data.get('basic_info')
+        if not isinstance(basic, dict) or not isinstance(data.get('interactions'), list):
+            raise Failure('INCOMPLETE_RESPONSE', 'Profile response lacks basic_info or interactions; this does not mean the user has no followers')
+        raw = {i.get('type'): i.get('count') for i in data['interactions'] if isinstance(i, dict)}
+        shown = {'fans': raw.get('fans'), 'follows': raw.get('follows'), 'liked_and_collected': raw.get('interaction')}
+        return {'id': uid, 'nickname': basic.get('nickname') or basic.get('nick_name', ''),
+                **{k: platform_count(v) for k, v in shown.items()}, 'interactions': shown}
+
+
+def platform_count(value):
+    """Platform counters are display strings: '873', '1.2万', '10万+', '1亿'. None when absent or not a number."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    match = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(万|w|W|亿)?\+?', str(value or '').strip())
+    if not match:
+        return None
+    return round(float(match[1]) * {None: 1, '万': 10_000, 'w': 10_000, 'W': 10_000, '亿': 100_000_000}[match[2]])
+
+
+def interactions(card):
+    """Likes / collects / comments as the platform shows them, plus integers for arithmetic. Missing stays None."""
+    info = card.get('interact_info') or {}
+    shown = {k: info.get(k) for k in ('liked_count', 'collected_count', 'comment_count')}
+    return {'interact_info': shown,
+            'interact_counts': {'likes': platform_count(shown['liked_count']), 'collects': platform_count(shown['collected_count']), 'comments': platform_count(shown['comment_count'])}}
 
 
 def note_reference(value):
@@ -829,6 +864,8 @@ def parser():
     search.add_argument('--sort', choices=['general', 'popular', 'latest'], default='general'); search.add_argument('--type', choices=['all', 'video', 'image'], default='all')
     download = sub.add_parser('fetch', help='Read and save one or more notes; repeat the reference to download a batch')
     download.add_argument('reference', nargs='+'); download.add_argument('--media', action='store_true'); download.add_argument('--transcribe', action='store_true')
+    profile_info = sub.add_parser('user', help='Follower, following and liked-and-collected counts of one author (id from fetch note.author.id)')
+    profile_info.add_argument('user_id', help='24-hex user id or a /user/profile/ link')
     sub.add_parser('albums', help='List the account albums (收藏夹); reads the profile page in the dedicated browser')
     saved = sub.add_parser('collected', help='List collected notes, newest first, optionally one album only and prefiltered by title keyword')
     saved.add_argument('--album', help='Album name (as listed by albums), album id, or album link')
@@ -920,6 +957,11 @@ def operation(args, root, profile):
             items, more = api.search(args.query, args.page, args.sort, args.type, library.search_session(args.query, args.sort, args.type))
             library.search_record(args.query, items)
             return {'items': [{k: v for k, v in i.items() if k != 'xsec_token'} for i in items], 'has_more': more, 'archived_full_notes': 0}
+        if args.command == 'user':
+            match = re.search(r'(?:^|/user/profile/)([0-9a-f]{24})(?:$|[/?#])', args.user_id.strip())
+            if not match:
+                raise Failure('INVALID_INPUT', 'Expected a 24-hex user id or a /user/profile/ link')
+            return api.user(match[1])
         if args.command == 'albums':
             return albums(browser, library, user['id'])
         if args.command == 'collected':
