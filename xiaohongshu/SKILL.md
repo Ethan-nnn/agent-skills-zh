@@ -6,7 +6,7 @@ license: Apache-2.0
 metadata:
   trigger: /xiaohongshu
   compatibility: Codex, Claude Code; macOS/Linux, Python 3.10+
-  version: "3.4.0"
+  version: "3.5.0"
 ---
 
 # 小红书统一入口
@@ -70,6 +70,14 @@ metadata:
 3. 视频正文只有标签时，不能假装已经理解视频。重要视频用 `--transcribe`；图文信息主要在图片时，阅读已下载图片，说明图片文字尚未进入自动索引。
 4. 将答案连接到实际读过的正文、口播或图片，并附帖子链接或本地 note.md。区分作者经验、评论、模型推断与转录错误；不把点赞量当真实性证明。
 5. 缺少材料或作者说法冲突时明确指出；不用已有常识填充成“小红书搜索结论”。
+
+## 互动数与粉丝数
+
+- search 每条和 fetch 的 `note` 都带 `interact_info`：`liked_count`、`collected_count`、`comment_count`，原样保留平台的显示字符串（如 `"1.2万"`、`"10万+"`）。
+- 同时带 `interact_counts`：`likes`、`collects`、`comments`，是换算后的整数（万、亿按倍数换算，`+` 去掉，所以是下限）。平台没给或不是数字时为 `null`，表示未知，不当成 0。
+- fetch 的 `note.author` 是 `{"id", "nickname"}`；search 每条的 `author` 仍是昵称字符串，未改形状。
+- 作者粉丝数暂不提供：feed 与搜索卡片都不含粉丝数，要另调用户信息接口，该接口的首次实测触发了 `RISK_CONTROL`，未接入。
+- 互动数是请求那一刻的快照。fetch 复用本地已存的帖子时不重新请求，数字停在首次 fetch 时；更早存下的帖子没有这些字段。
 
 ## 数据与账号
 

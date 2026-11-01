@@ -105,7 +105,8 @@ class API:
             nid = item.get('id', '')
             if card and re.fullmatch('[0-9a-f]{24}', nid):
                 items.append({'id': nid, 'title': card.get('display_title') or card.get('title', ''), 'type': card.get('type'),
-                              'author': card.get('user', {}).get('nickname', ''), 'url': f'https://www.xiaohongshu.com/explore/{nid}', 'xsec_token': item.get('xsec_token', '')})
+                              'author': card.get('user', {}).get('nickname', ''), 'url': f'https://www.xiaohongshu.com/explore/{nid}', 'xsec_token': item.get('xsec_token', ''),
+                              **interactions(card)})
         return items, bool(data.get('has_more'))
 
     def collected(self, uid, cursor):
@@ -141,8 +142,28 @@ class API:
         card = next((i.get('note_card') for i in items if i.get('note_card')), None)
         if not card or (card.get('note_id') and card['note_id'] != nid):
             raise Failure('INCOMPLETE_RESPONSE', 'Expected note detail not returned')
+        user = card.get('user') or {}
         return {'id': nid, 'title': card.get('title', ''), 'body': card.get('desc', ''), 'type': card.get('type', 'normal'),
-                'url': f'https://www.xiaohongshu.com/explore/{nid}', 'images': [i.get('url_default') or i.get('url_pre') or i.get('url', '') for i in card.get('image_list', [])], 'transcript': ''}
+                'url': f'https://www.xiaohongshu.com/explore/{nid}', 'images': [i.get('url_default') or i.get('url_pre') or i.get('url', '') for i in card.get('image_list', [])], 'transcript': '',
+                'author': {'id': user.get('user_id', ''), 'nickname': user.get('nickname') or user.get('nick_name', '')}, **interactions(card)}
+
+
+def platform_count(value):
+    """Platform counters are display strings: '873', '1.2万', '10万+', '1亿'. None when absent or not a number."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    match = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(万|w|W|亿)?\+?', str(value or '').strip())
+    if not match:
+        return None
+    return round(float(match[1]) * {None: 1, '万': 10_000, 'w': 10_000, 'W': 10_000, '亿': 100_000_000}[match[2]])
+
+
+def interactions(card):
+    """Likes / collects / comments as the platform shows them, plus integers for arithmetic. Missing stays None."""
+    info = card.get('interact_info') or {}
+    shown = {k: info.get(k) for k in ('liked_count', 'collected_count', 'comment_count')}
+    return {'interact_info': shown,
+            'interact_counts': {'likes': platform_count(shown['liked_count']), 'collects': platform_count(shown['collected_count']), 'comments': platform_count(shown['comment_count'])}}
 
 
 def note_reference(value):

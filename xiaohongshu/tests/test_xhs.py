@@ -211,6 +211,35 @@ assert all(k in headers for k in ['x-s','x-t','x-s-common'])
         self.assertEqual(json.loads(result.stdout)['data']['items'][0]['body'], '完整的中文游戏正文')
         self.assertEqual((self.root / 'profiles/default/credentials.json').stat().st_mode & 0o777, 0o600)
 
+    def test_search_and_fetch_carry_interactions_and_author(self):
+        cookies = self.root / 'import.json'
+        cookies.write_text(json.dumps({'a1': 'fixture', 'web_session': 'private-fixture'}))
+        counts = {'liked': False, 'liked_count': '1.2万', 'collected_count': '873', 'comment_count': '56'}
+        author = {'user_id': 'b' * 24, 'nickname': '作者', 'xsec_token': 'private-user-token'}
+        def response(url, payload=None, headers=None):
+            if '/user/me' in url:
+                data = {'user_id': 'account-one', 'nickname': 'fixture', 'guest': False}
+            elif '/search/notes' in url:
+                data = {'items': [{'id': NID, 'xsec_token': 'private-token', 'note_card': {'display_title': '案例', 'type': 'normal', 'user': author, 'interact_info': counts}},
+                                  {'id': 'c' * 24, 'xsec_token': 't', 'note_card': {'display_title': '没给数字', 'type': 'video', 'user': author}}]}
+            elif '/v1/feed' in url:
+                data = {'items': [{'note_card': {'note_id': NID, 'title': '案例', 'desc': '正文', 'type': 'normal', 'image_list': [], 'user': author, 'interact_info': {**counts, 'liked_count': '10万+'}}}]}
+            else:
+                data = {}
+            return {'success': True, 'data': data}
+        base = ['--data-dir', str(self.root)]
+        with patch.object(xhs, 'json_request', side_effect=response), patch.object(xhs.time, 'sleep'):
+            xhs.execute(xhs.parser().parse_args([*base, 'login', '--session-file', str(cookies)]))
+            found = xhs.execute(xhs.parser().parse_args([*base, 'search', '游戏']))['items']
+            note = xhs.execute(xhs.parser().parse_args([*base, 'fetch', NID]))['notes'][0]['note']
+        self.assertEqual(found[0]['author'], '作者', 'the existing author string must not change shape')
+        self.assertEqual(found[0]['interact_info'], {'liked_count': '1.2万', 'collected_count': '873', 'comment_count': '56'})
+        self.assertEqual(found[0]['interact_counts'], {'likes': 12000, 'collects': 873, 'comments': 56})
+        self.assertEqual(found[1]['interact_counts'], {'likes': None, 'collects': None, 'comments': None}, 'missing counts are unknown, not zero')
+        self.assertEqual(note['author'], {'id': 'b' * 24, 'nickname': '作者'})
+        self.assertEqual(note['interact_counts'], {'likes': 100000, 'collects': 873, 'comments': 56})
+        self.assertNotIn('private-user-token', json.dumps([found, note]))
+
     def test_share_redirect_rejects_foreign_destination_before_request(self):
         class Opener:
             def open(self, *args, **kwargs):
