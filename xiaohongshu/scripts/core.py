@@ -254,10 +254,58 @@ class Browser:
         if not self.connection.is_file():
             raise Failure('NEED_LOGIN', 'Run login to open the dedicated Chrome profile')
         connection = json.loads(self.connection.read_text())
-        version = json_request(f"http://127.0.0.1:{connection['port']}/json/version")
-        if version.get('webSocketDebuggerUrl') != connection['websocket']:
-            raise Failure('NEED_LOGIN', 'Dedicated browser has changed; run login again')
-        return CDP(connection['websocket'])
+        port = connection['port']
+        version = json_request(f"http://127.0.0.1:{port}/json/version")
+        current = version.get('webSocketDebuggerUrl')
+        if current != connection['websocket']:
+            # Chrome restarted itself on the same port (crash restore, update relaunch): the browser
+            # websocket id changed while the dedicated profile kept running. Adopt the new id only
+            # when this profile's own DevToolsActivePort proves it is the same browser.
+            if not current or not self.same_profile(port, current):
+                raise Failure('NEED_LOGIN', 'Dedicated browser has changed; run login again')
+            write_json(self.connection, {**connection, 'websocket': current})
+        return CDP(current)
+
+    def same_profile(self, port, websocket):
+        """True when `websocket` on `port` belongs to this profile's dedicated Chrome.
+
+        Chrome writes <user-data-dir>/DevToolsActivePort (port, then browser path) at startup, so a
+        match ties the endpoint to this profile's directory. When the listening process can be
+        identified, its command line must also name this profile's --user-data-dir.
+        """
+        parsed = urllib.parse.urlsplit(websocket)
+        if parsed.scheme != 'ws' or parsed.hostname not in ('127.0.0.1', 'localhost') or parsed.port != int(port):
+            return False
+        if not parsed.path.startswith('/devtools/browser/'):
+            return False
+        try:
+            lines = (self.root / 'browser-profile' / 'DevToolsActivePort').read_text().split()
+        except (OSError, UnicodeError):
+            return False
+        if len(lines) < 2 or lines[0] != str(port) or lines[1] != parsed.path:
+            return False
+        commands = self.listener_commands(port)
+        if commands is None:
+            return True
+        profile = self.root / 'browser-profile'
+        names = {f'--user-data-dir={profile}', f'--user-data-dir={profile.resolve()}'}
+        return any(name in command for command in commands for name in names)
+
+    def listener_commands(self, port):
+        """Command lines of processes listening on the local port, or None when that cannot be read."""
+        try:
+            pids = subprocess.run(['lsof', '-nP', f'-iTCP@127.0.0.1:{int(port)}', '-sTCP:LISTEN', '-t'],
+                                  capture_output=True, text=True, timeout=5).stdout.split()
+            if not pids:
+                return None
+            commands = []
+            for pid in pids:
+                result = subprocess.run(['ps', '-ww', '-o', 'command=', '-p', pid], capture_output=True, text=True, timeout=5)
+                if result.stdout.strip():
+                    commands.append(result.stdout.strip())
+            return commands or None
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
 
     def launch(self):
         try:
