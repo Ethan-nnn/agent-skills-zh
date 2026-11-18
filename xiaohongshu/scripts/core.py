@@ -255,41 +255,59 @@ class Browser:
             raise Failure('NEED_LOGIN', 'Run login to open the dedicated Chrome profile')
         connection = json.loads(self.connection.read_text())
         port = connection['port']
-        version = json_request(f"http://127.0.0.1:{port}/json/version")
+        try:
+            version = json_request(f"http://127.0.0.1:{port}/json/version")
+        except Failure as exc:
+            if exc.code != 'NETWORK_ERROR':
+                raise
+            # Chrome relaunched itself on another port: adopt only an endpoint that this profile's
+            # own running Chrome is listening on. Never start a browser here.
+            found = self.find_own_endpoint(exclude=port)
+            if not found:
+                raise
+            port, current = found
+            write_json(self.connection, {**connection, 'port': port, 'websocket': current})
+            return CDP(current)
         current = version.get('webSocketDebuggerUrl')
         if current != connection['websocket']:
             # Chrome restarted itself on the same port (crash restore, update relaunch): the browser
             # websocket id changed while the dedicated profile kept running. Adopt the new id only
-            # when this profile's own DevToolsActivePort proves it is the same browser.
+            # when the endpoint provably belongs to this profile's directory.
             if not current or not self.same_profile(port, current):
                 raise Failure('NEED_LOGIN', 'Dedicated browser has changed; run login again')
             write_json(self.connection, {**connection, 'websocket': current})
         return CDP(current)
 
+    def profile_args(self):
+        profile = self.root / 'browser-profile'
+        return {f'--user-data-dir={profile}', f'--user-data-dir={profile.resolve()}'}
+
+    def names_profile(self, command):
+        """True when a Chrome command line uses exactly this profile's --user-data-dir."""
+        padded = command + ' '
+        return any(f'{arg} ' in padded for arg in self.profile_args())
+
     def same_profile(self, port, websocket):
         """True when `websocket` on `port` belongs to this profile's dedicated Chrome.
 
-        Chrome writes <user-data-dir>/DevToolsActivePort (port, then browser path) at startup, so a
-        match ties the endpoint to this profile's directory. When the listening process can be
-        identified, its command line must also name this profile's --user-data-dir.
+        When the process listening on the port can be identified, its command line must name this
+        profile's --user-data-dir (Chrome does not always rewrite DevToolsActivePort after a
+        self-restart, so that file is only the fallback). When it cannot be identified,
+        <user-data-dir>/DevToolsActivePort must name this port and websocket path.
         """
         parsed = urllib.parse.urlsplit(websocket)
         if parsed.scheme != 'ws' or parsed.hostname not in ('127.0.0.1', 'localhost') or parsed.port != int(port):
             return False
         if not parsed.path.startswith('/devtools/browser/'):
             return False
+        commands = self.listener_commands(port)
+        if commands is not None:
+            return any(self.names_profile(command) for command in commands)
         try:
             lines = (self.root / 'browser-profile' / 'DevToolsActivePort').read_text().split()
         except (OSError, UnicodeError):
             return False
-        if len(lines) < 2 or lines[0] != str(port) or lines[1] != parsed.path:
-            return False
-        commands = self.listener_commands(port)
-        if commands is None:
-            return True
-        profile = self.root / 'browser-profile'
-        names = {f'--user-data-dir={profile}', f'--user-data-dir={profile.resolve()}'}
-        return any(name in command for command in commands for name in names)
+        return len(lines) >= 2 and lines[0] == str(port) and lines[1] == parsed.path
 
     def listener_commands(self, port):
         """Command lines of processes listening on the local port, or None when that cannot be read."""
@@ -307,6 +325,48 @@ class Browser:
         except (OSError, subprocess.SubprocessError, ValueError):
             return None
 
+    def own_pids(self):
+        """PIDs of this profile's main Chrome processes (helpers carry --type=), or [] when unreadable."""
+        try:
+            listing = subprocess.run(['ps', '-ww', '-axo', 'pid=,command='], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+        pids = []
+        for line in listing.splitlines():
+            pid, _, command = line.strip().partition(' ')
+            if pid.isdigit() and ' --type=' not in command and self.names_profile(command):
+                pids.append(pid)
+        return pids
+
+    def listening_ports(self, pid):
+        """Loopback TCP ports the process listens on."""
+        try:
+            out = subprocess.run(['lsof', '-nP', '-a', '-p', str(pid), '-iTCP', '-sTCP:LISTEN', '-Fn'],
+                                 capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+        ports = []
+        for line in out.splitlines():
+            if line.startswith('n127.0.0.1:') or line.startswith('nlocalhost:'):
+                tail = line.rsplit(':', 1)[1]
+                if tail.isdigit() and int(tail) not in ports:
+                    ports.append(int(tail))
+        return ports
+
+    def find_own_endpoint(self, exclude=None):
+        """(port, websocket) of this profile's already running Chrome, or None. Read-only."""
+        for pid in self.own_pids():
+            for port in self.listening_ports(pid):
+                if port == exclude:
+                    continue
+                try:
+                    current = json_request(f'http://127.0.0.1:{port}/json/version').get('webSocketDebuggerUrl')
+                except Failure:
+                    continue
+                if current and self.same_profile(port, current):
+                    return port, current
+        return None
+
     def launch(self):
         try:
             cdp = self.connect()
@@ -315,6 +375,10 @@ class Browser:
         except Failure as exc:
             if exc.code not in ('NEED_LOGIN', 'NETWORK_ERROR'):
                 raise
+        if self.own_pids():
+            # A second Chrome on the same user-data-dir only hands off to the running one and never
+            # exposes the new port; report instead of opening anything.
+            raise Failure('BROWSER_START_FAILED', 'Dedicated Chrome is running but its debugging endpoint could not be verified; do not close other browsers')
         profile = self.root / 'browser-profile'
         profile.mkdir(parents=True, exist_ok=True, mode=0o700)
         with socket.socket() as sock:
