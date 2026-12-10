@@ -4,12 +4,6 @@
 
 本文件是项目指令的唯一事实源。`CLAUDE.md` 使用普通文件中的 `@AGENTS.md` 导入，兼容禁用符号链接的 Git 检出；项目规则统一修改本文件。
 
-## Git 提交身份
-
-本仓库在 Ethan-nnn 账号下，提交（author/committer）用 `Ethan-nnn <du786744@gmail.com>`，不用 huajuan404（2026-12-10 用户决定，全局规则里的 huajuan404 身份不适用于本仓库）。
-
-仓库本地 `git config user.name` / `user.email` 已设好，所有 worktree 共用；不要用 `--author` 或 `-c user.name=...` 覆盖。
-
 ## 添加新 Skill 的流程
 
 ### 1. 理解 Skill 结构
