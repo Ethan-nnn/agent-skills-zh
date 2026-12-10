@@ -52,8 +52,8 @@ Codex 运行中不能切工作目录，但**能用绝对路径在别的目录里
    ```bash
    python3 "$SKILL_DIR/scripts/repo_tidy.py" . --new <task>
    ```
-   一律建 sibling worktree 并输出路径，主检出不动
-3. 声明这个 worktree 路径，好让用户的编辑器快捷键跟过去：
+   一律建 sibling worktree 并输出路径，主检出不动；在 Codex 会话里还会自动声明任务目录并绑定终端（见下），第 3 步无需再跑
+3. （仅续用已有 worktree 时）声明这个 worktree 路径，好让用户的编辑器快捷键跟过去：
    ```bash
    bash "$SKILL_DIR/scripts/task-here.sh" <worktree 路径>
    ```
@@ -64,17 +64,19 @@ Codex 运行中不能切工作目录，但**能用绝对路径在别的目录里
 
 声明存在 `<键>.task`，优先级高于 hook 写的 `<键>`：后者每轮对话都会被刷新成 cwd，不分开存会被冲掉。Claude Code 不需要声明——`EnterWorktree` 真的改了 cwd，hook 自动就写对了。
 
-Codex 声明改为 `codex-<thread ID>.task`，cwd 存在 `codex-<thread ID>`。共享 app-server 的 `TERM_SESSION_ID` / tty 属于启动后端的终端，多个会话会继承同一份，**不得用它们写终端位置文件或猜测绑定**。
+Codex 声明改为 `codex-<thread ID>.task`，cwd 存在 `codex-<thread ID>`。hook 进程由共享 app-server daemon（无 tty）执行，它继承的 `TERM_SESSION_ID` / tty 属于启动后端的终端，**不得用它们写终端位置文件或猜测绑定**。
 
-独立后端（`codex --no-daemon`）可从祖先 TUI 客户端自动建立绑定。共享后端使用明确绑定：
+**声明即绑定（0.167 daemon 架构实测）**：Codex 的 shell 工具由后端 spawn（tty 为 ??）但**透传会话发起方的环境**——TUI 会话里跑的命令，环境里的 `TERM_SESSION_ID` 就是该 TUI 标签页的键。因此 `task-here.sh <目录>` 声明任务目录时会自动完成终端绑定：从 shell 环境取终端键 → `bind` 核验该键上有唯一活跃 TUI 客户端（PID + 启动时间）→ 保存绑定。`repo_tidy.py --new` 在 Codex 会话里建完 worktree 同样自动声明 + 绑定。开工一条命令都不用多跑。
 
-1. 核验终端 UUID、该终端的 Codex TUI 客户端及当前 thread ID；不要按仓库 cwd 或前台窗口猜测。同一目录可以有多个会话。
-2. 在当前 Codex 会话调用：
-   ```bash
-   bash "$SKILL_DIR/scripts/task-here.sh" --bind <已核验的终端 UUID>
-   ```
-   脚本从 `CODEX_THREAD_ID` / `CODEX_SESSION_ID` 获取当前 thread，核验该 UUID 有唯一的 TUI 客户端后保存绑定。缺 ID、无客户端或归属不唯一时拒绝。
-3. 任务目录继续用 `task-here.sh <目录>` 声明；每轮 cwd 刷新不会冲掉它。
+自动绑定失败时降级为一行提示（如该终端键上无唯一 TUI），此时手动兜底：
+
+```bash
+bash "$SKILL_DIR/scripts/task-here.sh" --bind <已核验的终端 UUID>
+```
+
+脚本从 `CODEX_THREAD_ID` / `CODEX_SESSION_ID` 获取当前 thread，核验该 UUID 有唯一的 TUI 客户端后保存绑定。缺 ID、无客户端或归属不唯一时拒绝。
+
+独立后端（`codex --no-daemon`）另有一条路径：hook 父链可达 TUI，绑定全自动（含 /new 换 thread 后自动重绑）；代价是每个 TUI 自带后端进程。
 
 快捷键每次检查客户端 PID 和启动时间。客户端重启、绑定损坏、尚未绑定时回退该终端自己的路径，禁止读取可能属于其它 Codex 会话的旧位置文件。在同一 TUI 切换到另一个 Codex thread 后重新绑定；不要把原绑定当成新 thread 的归属证据。
 

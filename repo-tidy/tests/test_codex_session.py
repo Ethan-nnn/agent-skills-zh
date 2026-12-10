@@ -124,6 +124,29 @@ class CodexSessionTests(unittest.TestCase):
         self.run_script("task-here.sh", "--clear", env=env)
         self.assertEqual(self.target("JEV"), str(self.jev))
 
+    def test_task_declaration_auto_binds_terminal(self):
+        """声明任务目录时自动绑定终端（shell 环境的终端键 + 唯一 TUI 核验），不再需要单独 --bind。"""
+        self.write("jev-session", self.jev)
+        env = dict(self.env, CODEX_THREAD_ID="jev-session")  # self.env 的终端键=JEV，fake TUI 101 在
+        result = self.run_script("task-here.sh", str(self.task), env=env)
+        self.assertIn("已绑定终端 JEV", result.stdout)
+        binding = json.loads((self.state / "JEV.codex").read_text())
+        self.assertEqual(binding["session_id"], "jev-session")
+        self.assertEqual(binding["pid"], 101)
+        self.assertEqual(self.target("JEV"), str(self.task))
+
+    def test_auto_bind_without_terminal_key_degrades_to_hint(self):
+        """拿不到终端键时绑定降级为一行提示，声明本身仍成功（旧版手动 --bind 兜底）。"""
+        self.write("jev-session", self.jev)
+        env = dict(self.env, CODEX_THREAD_ID="jev-session")
+        env.pop("TERM_SESSION_ID", None)
+        env.pop("ITERM_SESSION_ID", None)
+        result = self.run_script("task-here.sh", str(self.task), env=env)
+        self.assertIn("已声明", result.stdout)
+        self.assertIn("未自动绑定", result.stdout)
+        self.assertFalse((self.state / "JEV.codex").exists())
+        self.assertEqual((self.state / "codex-jev-session.task").read_text().strip(), str(self.task))
+
     def test_bind_uses_explicit_terminal_and_validates_client(self):
         env = dict(self.env, CODEX_THREAD_ID="week-session")
         self.run_script("task-here.sh", "--bind", "WEEK", env=env)

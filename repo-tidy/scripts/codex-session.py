@@ -142,6 +142,36 @@ def target(key):
     return 3  # Codex 未绑定或绑定失效：禁止读取可能已被污染的终端位置文件。
 
 
+def env_key():
+    """本进程环境里的终端键。
+
+    共享后端把会话发起方的环境透传给 shell 工具（0.167 实测：后端 spawn 的 shell
+    tty 为 ??，但 TERM_SESSION_ID 是发起会话的终端的键），所以 TUI 会话里跑的
+    命令能从这里拿到自己标签页的键。键本身仍不可信，bind 的唯一性核验兜底。
+    """
+    key = os.environ.get("TERM_SESSION_ID") or os.environ.get("ITERM_SESSION_ID", "")
+    return key.rsplit(":", 1)[-1]
+
+
+def autobind():
+    """声明任务目录时顺手绑定终端，免去单独的 --bind 步骤。
+
+    返回 None 表示已绑定；否则返回一句话原因（键缺失、无唯一 TUI 等），
+    由调用方决定是否提示。失败静默等同旧版行为（手动 --bind 兜底）。
+    """
+    key = env_key()
+    session = os.environ.get("CODEX_THREAD_ID") or os.environ.get("CODEX_SESSION_ID")
+    if not session:
+        return "缺会话 ID"
+    if not safe_key(key):
+        return "环境里没有终端键"
+    try:
+        bind(key, session)
+    except (OSError, ValueError) as error:
+        return str(error)
+    return None
+
+
 def task(argument):
     session = os.environ.get("CODEX_THREAD_ID") or os.environ.get("CODEX_SESSION_ID")
     path = STATE / (session_key(session) + ".task")
@@ -159,6 +189,12 @@ def task(argument):
             raise ValueError("目录不存在: " + str(directory))
         save(path, str(directory))
         print("✓ 当前 Codex 任务目录已声明: " + str(directory))
+        reason = autobind()
+        if reason:
+            print("⚠️ 终端未自动绑定（" + reason +
+                  "）；要快捷键指向此目录: task-here.sh --bind <终端 UUID>")
+        else:
+            print("✓ 已绑定终端 " + env_key() + "，编辑器快捷键将打开此目录")
 
 
 def main():

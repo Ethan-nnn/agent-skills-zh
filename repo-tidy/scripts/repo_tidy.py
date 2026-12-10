@@ -474,6 +474,26 @@ def start_task(repo: Path, task: str):
         print(f"❌ 建 worktree 失败: {fatal_line(err, err)}", file=sys.stderr)
         sys.exit(1)
     print(f"✅ 已建并行 worktree（分支 {branch}，基于 {base}），主检出保持不动\ncd {wt}")
+    declare_codex_task(wt)
+
+
+def declare_codex_task(wt: Path):
+    """Codex 开工即绑定：它的 cwd 定死在启动目录，编辑器快捷键要靠任务声明 + 终端绑定指路。
+
+    Claude Code 不走这里（环境无 CODEX_THREAD_ID；EnterWorktree 真的改 cwd，hook 自动记录）。
+    绑定失败不影响 --new 的结果，只把 codex-session.py 的提示原样带出来。
+    """
+    if not (os.environ.get("CODEX_THREAD_ID") or os.environ.get("CODEX_SESSION_ID")):
+        return
+    script = Path(__file__).resolve().parent / "codex-session.py"
+    try:
+        result = subprocess.run(["python3", str(script), "task", str(wt)],
+                                capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    for line in (result.stdout or "").splitlines():
+        if line.strip():
+            print(line)
 
 
 def render(plan: RepoPlan, applied: bool):
