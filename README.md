@@ -20,7 +20,7 @@
 | 读懂英文文章、扫描书或长标准 | [文章翻译](./doc-reader/SKILL.md) · [扫描书 OCR](./scanned-book-ocr/SKILL.md) · [标准结构图](./pdf-triptych/SKILL.md) |
 | 把文章、视频内容留到本地 | [公众号](./wechat-article-md-local/SKILL.md) · [小红书视频](./xiaohongshu/SKILL.md) · [X 内容](./x-article-download/SKILL.md) |
 | 让开源项目被看见、被试用 | [开源 README 写作](./readme-craft/SKILL.md) · [发布宣传视频](./launch-video/SKILL.md) |
-| 把已有内容变成可阅读、可发布的结果 | [双栏阅读视图](./md2view/SKILL.md) · [公众号排版](./hkr-render/SKILL.md) · [生图提示词](./gpt-image2-prompt-director/SKILL.md) |
+| 把已有内容变成可阅读、可发布的结果 | [可视化汇报页](./md2view/SKILL.md) · [公众号排版](./hkr-render/SKILL.md) · [生图提示词](./gpt-image2-prompt-director/SKILL.md) |
 | 管好 Agent 的代码工作 | [分支与工作树](./repo-tidy/SKILL.md) · [跨仓库定位](./repo-map/SKILL.md) · [会话交接与找回](./session-handoff/SKILL.md) · [自主推进](./do-something/SKILL.md) · [提示词范式审计](./model-prompt-audit/SKILL.md) · [CI 审查](./ci-review/SKILL.md) · [贵模型预算闸](./model-guard/SKILL.md) |
 
 不知道先试哪个？下面的提示词示例只需要你已有的 Agent，不需要图片生成权限或平台账号。
@@ -65,12 +65,6 @@ npx skills add hanzhangzzz/agent-skills-zh -s gpt-image2-prompt-director -a code
 英文技术文章的原文、中文译文与 AI 幻灯片。仓库已有案例来自 [Anthropic 客户文章](https://claude.com/blog/how-warp-builds-self-improving-agents-on-claude)；幻灯片需要额外生图权限，也可用 `--no-ppt` 跳过。
 
 [![doc-reader](./assets/readme/doc-reader-preview.jpg)](./assets/readme/doc-reader-preview.jpg)
-
-### [md2view](./md2view/SKILL.md)
-
-仓库既有双栏阅读器示例：左侧保留原文，右侧重组信息，并通过来源锚点对照。截图展示阅读方式；内容完整性仍需人工复核。
-
-[![md2view](./md2view/assets/demo-split.png)](./md2view/assets/demo-split.png)
 <!-- cards-gallery-end -->
 
 <a id="install"></a>
@@ -143,7 +137,7 @@ test -f ~/.claude/skills/doc-reader/SKILL.md
 | [doc-reader](./doc-reader/SKILL.md) | 英文网页/PDF → 中文译文与对照预览 | Python 与抓取依赖；生图另需已登录且可使用 imagegen 的 Codex CLI，`--no-ppt` 可跳过。图片下载失败时保留原链接 |
 | [scanned-book-ocr](./scanned-book-ocr/SKILL.md) | 扫描 PDF → 带页码的文本与校验记录 | Apple Silicon macOS、Python 3.12+、pdftoppm、OCR 模型；结果需抽检 |
 | [pdf-triptych](./pdf-triptych/SKILL.md) | 标准/规范 PDF → 骨架、细节、例子三联图 | 可读取的 PDF、全文理解与浏览器渲染检查；不是普通 OCR |
-| [md2view](./md2view/SKILL.md) | Markdown → 原文与重组视图的双栏 HTML | Python 3、模型与浏览器检查；来源锚点便于复核，不保证语义无遗漏 |
+| [md2view](./md2view/SKILL.md) | 复杂技术材料 → 单文件离线交互式 HTML 汇报页（含可计算推演与无损聚焦讲演） | 纯指令技能，产出零外链单文件 HTML；阶段 3 视觉对抗式验收建议配合本机浏览器截屏，无浏览器时退化为 CSS/SVG 静态审计 |
 | [readme-craft](./readme-craft/SKILL.md) | 开源项目证据 → 渐进式 README | 项目源码与可运行示例；3 秒/30 秒/1 分钟是信息设计目标，非实测承诺 |
 | [launch-video](./launch-video/SKILL.md) | 开源项目证据 → 30 秒发布宣传视频（MP4）；先给 3 种风格候选和试样再出片 | Node.js、Playwright/Chromium、ffmpeg、Python 3；30 种风格（扁平、等轴、调度看板、粘土 3D、HUD、像素、水墨等），画面取自真实素材，配乐音效按风格由脚本合成；证据不足时不编数字 |
 | [wechat-article-md-local](./wechat-article-md-local/SKILL.md) | 单篇公众号文章 → 本地 Markdown 与图片 | Node.js、Python 依赖、Chrome；脚本可安装本地 npm 依赖，受文章可访问性限制 |

@@ -131,13 +131,13 @@ Machine-readable index of every skill in this repository. Agents can parse this 
 ```json
 {
   "name": "md2view",
-  "version": "4.0.0",
-  "description": "Re-encode a Markdown document into a traceable two-column reading view — original on the left, model-designed diagrams/flows/matrices/cards on the right, every element anchored to its source — as a single-file HTML. Markdown 重编码为可溯源的双栏阅读视图",
+  "version": "5.0.0",
+  "description": "将复杂技术材料（架构方案、治理规范、评估复盘、调研数据、事故复盘、系统文档）重构为高可读性、高信息密度、可离线双击打开的单文件交互式 HTML 技术分享/汇报页面；融合四层表达心智、马提尼高脚杯叙事、领域原生可计算推演、无损聚焦讲演与视觉级对抗式验收。",
   "trigger": "/md2view",
-  "keywords": ["markdown", "html", "visualization", "document", "diagram", "two-column", "traceable", "report", "spec", "文档可视化", "信息重组", "双栏阅读", "复盘"],
+  "keywords": ["md2view", "markdown", "html", "visualization", "technical brief", "interactive", "presentation", "文档可视化", "技术汇报", "可探索解释", "单文件 HTML"],
   "compatibility": "Claude Code, Codex",
   "install_path": "md2view/",
-  "repo": "https://github.com/hanzhangzzz/agent-skills-zh",
+  "repo": "https://github.com/Ethan-nnn/agent-skills-zh",
   "license": "MIT"
 }
 ```

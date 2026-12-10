@@ -86,18 +86,13 @@
   },
   {
     "name": "md2view",
-    "tag": "Markdown → 可读视图",
-    "one": "把 Markdown 整理为原文与重组视图，使用来源锚点辅助复核",
-    "input": "一篇复盘/报告/规格/长 README\n\n（\"把这篇变成能读的视图\"）",
-    "output": "reader.html\n├── 左栏：原文与来源锚点\n├── 右栏：模型设计的重组视图\n└── 验证锚点、文本与数字；仍需语义和视觉复核",
-    "src": "格式来自 md2view/SKILL.md；此卡不是运行截图",
-    "tagline": "Markdown → 可溯源的双栏阅读视图",
-    "out_label": "输出格式示例",
-    "preview": {
-      "image": "md2view/assets/demo-split.png",
-      "zh": "仓库既有双栏阅读器示例：左侧保留原文，右侧重组信息，并通过来源锚点对照。截图展示阅读方式；内容完整性仍需人工复核。",
-      "en": "An existing split-reader example: source text on the left, reorganized information on the right, connected by source anchors. The screenshot shows the reading layout; content completeness still needs review."
-    }
+    "tag": "技术材料 → 可探索汇报 HTML",
+    "one": "把复杂技术文档重构为高密度、可计算推演、可离线双击打开的单文件 HTML 汇报页",
+    "input": "架构方案 / 治理规范 / 评估复盘 / 调研数据\n\n“用 md2view 把这份报告重构为高可读的技术分享 HTML”",
+    "out_label": "三阶段流程与输出",
+    "output": "brief.html（单文件，零外链，双击离线打开）\n├── 首屏定场：核心判断 + 全局机制图 + 关键数字\n├── 马提尼叙事：判断句标题 + 多元视觉升维\n├── 领域推演：可调前提实时重算因果链\n├── 双模切换：高密度长页 ↔ 无损聚焦讲演（P / ← →）\n└── 视觉对抗验收：真机截屏四维体检 + 定点精修",
+    "src": "流程与五条公理来自 md2view/SKILL.md；此卡不是运行截图",
+    "tagline": "复杂技术材料 → 可探索、可讲演的单文件 HTML"
   },
   {
     "name": "gpt-image2-prompt-director",

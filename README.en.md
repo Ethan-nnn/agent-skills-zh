@@ -20,7 +20,7 @@ Install only what you need. Each skill has its own runtime requirements; choose 
 | Read English articles, scanned books, or long standards | [Translate an article](./doc-reader/SKILL.md) · [OCR a book](./scanned-book-ocr/SKILL.md) · [Map a standard](./pdf-triptych/SKILL.md) |
 | Keep online content locally | [WeChat](./wechat-article-md-local/SKILL.md) · [Xiaohongshu video](./xiaohongshu/SKILL.md) · [X content](./x-article-download/SKILL.md) |
 | Get an open-source project seen and tried | [Open-source README writing](./readme-craft/SKILL.md) · [Launch video](./launch-video/SKILL.md) |
-| Turn content into something readable or publishable | [Split reading view](./md2view/SKILL.md) · [WeChat layout](./hkr-render/SKILL.md) · [Image prompt](./gpt-image2-prompt-director/SKILL.md) |
+| Turn content into something readable or publishable | [Interactive visual report](./md2view/SKILL.md) · [WeChat layout](./hkr-render/SKILL.md) · [Image prompt](./gpt-image2-prompt-director/SKILL.md) |
 | Manage an agent's coding work | [Branches and worktrees](./repo-tidy/SKILL.md) · [Repository lookup](./repo-map/SKILL.md) · [Session handoff and recovery](./session-handoff/SKILL.md) · [Autonomous progress](./do-something/SKILL.md) · [Prompt paradigm audit](./model-prompt-audit/SKILL.md) · [CI review](./ci-review/SKILL.md) · [Expensive-model budget guard](./model-guard/SKILL.md) |
 
 Not sure where to start? The text-only example below uses your existing agent without image-generation access or a platform account.
@@ -66,12 +66,6 @@ These are existing output screenshots stored in this repository. Click an image 
 Original article, Chinese translation, and AI slides from an existing [Anthropic customer article](https://claude.com/blog/how-warp-builds-self-improving-agents-on-claude) example. Slides require image-generation access; `--no-ppt` skips them.
 
 [![doc-reader](./assets/readme/doc-reader-preview.jpg)](./assets/readme/doc-reader-preview.jpg)
-
-### [md2view](./md2view/SKILL.md)
-
-An existing split-reader example: source text on the left, reorganized information on the right, connected by source anchors. The screenshot shows the reading layout; content completeness still needs review.
-
-[![md2view](./md2view/assets/demo-split.png)](./md2view/assets/demo-split.png)
 <!-- cards-gallery-end -->
 
 <a id="install"></a>
@@ -144,7 +138,7 @@ Names link directly to instructions. Dependencies below are not automatically in
 | [doc-reader](./doc-reader/SKILL.md) | English article/PDF → Chinese translation and preview | Python and fetch dependencies; slides also need a logged-in, imagegen-capable Codex CLI. `--no-ppt` skips slides; failed image downloads retain source links |
 | [scanned-book-ocr](./scanned-book-ocr/SKILL.md) | Scanned PDF → page-traceable text and checks | Apple Silicon macOS, Python 3.12+, pdftoppm, OCR models; spot-check results |
 | [pdf-triptych](./pdf-triptych/SKILL.md) | Standard/spec PDF → skeleton, detail, example triptych | Readable PDF, full-text reasoning, browser rendering checks; not general OCR |
-| [md2view](./md2view/SKILL.md) | Markdown → source and reorganized view in one HTML | Python 3, a model, and browser checks; anchors aid verification, not proof of semantic completeness |
+| [md2view](./md2view/SKILL.md) | Complex technical material → offline single-file interactive HTML brief with calculations and lossless focus deck | Instruction-only skill producing zero-external-dependency HTML; Stage 3 adversarial visual review works best with a local browser for screenshots and falls back to static CSS/SVG audit without one |
 | [readme-craft](./readme-craft/SKILL.md) | Project evidence → progressively disclosed open-source README | Project source and runnable example; 3s/30s/1m are information-design goals, not measured promises |
 | [launch-video](./launch-video/SKILL.md) | Project evidence → 30-second launch video (MP4); proposes 3 style candidates with rendered probes first | Node.js, Playwright/Chromium, ffmpeg, Python 3; 30 styles (flat, isometric, clay 3D, HUD, pixel, ink wash…), visuals come from real material, music and SFX are synthesized per style; no invented numbers when evidence is missing |
 | [wechat-article-md-local](./wechat-article-md-local/SKILL.md) | One WeChat article → local Markdown and images | Node.js, Python dependencies, Chrome; wrapper can install local npm dependencies; article must be accessible |
