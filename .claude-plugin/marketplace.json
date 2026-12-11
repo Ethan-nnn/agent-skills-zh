@@ -112,7 +112,7 @@
       "source": "./",
       "strict": false,
       "description": "Refactor complex technical material into an offline, single-file interactive HTML technical brief with Martini Glass narrative, domain-native interactive calculations, lossless focus deck mode, and adversarial visual review. 复杂技术材料重构为高可读、可推演、可离线分享的单文件交互式 HTML 汇报页",
-      "version": "5.1.0",
+      "version": "5.1.1",
       "skills": [
         "./md2view"
       ]
